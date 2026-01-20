@@ -21,14 +21,16 @@ import './App.css';
 // Dashboard Router Component
 function DashboardRouter() {
   const { user } = useAuth();
+  // Normalize role by removing underscores (super_admin -> superadmin)
+  const role = (user?.role || '').toLowerCase().replace(/_/g, '');
 
-  if (user?.role === 'superadmin') {
+  if (role === 'superadmin') {
     return <SuperAdminDashboard />;
-  } else if (user?.role === 'admin') {
+  } else if (role === 'admin') {
     return <AdminDashboard />;
-  } else if (user?.role === 'moderator') {
+  } else if (role === 'moderator') {
     return <ModeratorDashboard />;
-  } else if (user?.role === 'student') {
+  } else if (role === 'student') {
     return <StudentDash />;
   }
 

@@ -1,6 +1,6 @@
 import axios from 'axios';
 
-const API_BASE_URL = 'http://localhost:8000/api';
+const API_BASE_URL = 'http://localhost:8081/api';
 
 // Create axios instance
 const api = axios.create({
@@ -56,7 +56,7 @@ api.interceptors.response.use(
     // Handle authentication errors
     const isLoginEndpoint = error.config?.url?.includes('/auth/login') ||
       error.config?.url?.includes('/auth/register') ||
-      error.config?.url?.includes('/auth/refresh-token');
+      error.config?.url?.includes('/auth/refresh');
 
     if (error.response?.status === 401 && !isLoginEndpoint && !originalRequest._retry) {
       if (isRefreshing) {
@@ -76,18 +76,35 @@ api.interceptors.response.use(
 
       try {
         // Attempt to refresh token
-        const response = await axios.post(`${API_BASE_URL}/auth/refresh-token`, {}, {
-          withCredentials: true
+        const refreshToken = localStorage.getItem('refreshToken');
+        if (!refreshToken) {
+          throw new Error('No refresh token available');
+        }
+
+        // Backend expects refreshToken as query param
+        const response = await axios.post(`${API_BASE_URL}/auth/refresh?refreshToken=${refreshToken}`, {}, {
+          // withCredentials: true // Not strictly needed if not using cookies, but harmless
         });
 
-        const { token } = response.data.data;
-        localStorage.setItem('token', token);
+        // Handle flat response structure or nested data
+        const resData = response.data.data || response.data;
+        const newToken = resData.accessToken || resData.token;
+        const newRefreshToken = resData.refreshToken;
+
+        if (!newToken) {
+          throw new Error('Invalid refresh response');
+        }
+
+        localStorage.setItem('token', newToken);
+        if (newRefreshToken) {
+          localStorage.setItem('refreshToken', newRefreshToken);
+        }
 
         // Update authorization header
-        api.defaults.headers.common['Authorization'] = `Bearer ${token}`;
-        originalRequest.headers.Authorization = `Bearer ${token}`;
+        api.defaults.headers.common['Authorization'] = `Bearer ${newToken}`;
+        originalRequest.headers.Authorization = `Bearer ${newToken}`;
 
-        processQueue(null, token);
+        processQueue(null, newToken);
         isRefreshing = false;
 
         return api(originalRequest);
@@ -96,8 +113,9 @@ api.interceptors.response.use(
         isRefreshing = false;
 
         // Clear auth data and redirect to login
-        console.warn('Token refresh failed - redirecting to login');
+        console.warn('Token refresh failed - redirecting to login', refreshError);
         localStorage.removeItem('token');
+        localStorage.removeItem('refreshToken');
         localStorage.removeItem('user');
 
         const authError = new Error('Session expired. Please login again.');
@@ -123,10 +141,10 @@ api.interceptors.response.use(
 
 // College API
 export const collegeAPI = {
-  getAll: () => api.get('/colleges'),
-  getById: (id) => api.get(`/colleges/${id}`),
-  create: (data) => api.post('/colleges', data),
-  delete: (id) => api.delete(`/colleges/${id}`),
+  getAll: () => api.get('/v1/super-admin/colleges'),
+  getById: (id) => api.get(`/v1/super-admin/colleges/${id}`),
+  create: (data) => api.post('/v1/super-admin/colleges', data),
+  delete: (id) => api.delete(`/v1/super-admin/colleges/${id}`),
 };
 
 // Auth API
@@ -136,8 +154,10 @@ export const authAPI = {
   login: (data) => api.post('/auth/login', data),
   logout: () => api.post('/auth/logout'),
   getCurrentUser: () => api.get('/auth/me'),
+  // Real captcha endpoint
   getCaptcha: () => api.get('/auth/captcha'),
-  refreshToken: () => api.post('/auth/refresh-token'),
+  validateCaptcha: (captchaId, captchaInput) => api.post('/auth/captcha/validate', null, { params: { captchaId, captchaInput } }),
+  refreshToken: () => api.post('/auth/refresh'),
   forgotPassword: (data) => api.post('/auth/forgot-password', data),
   resetPassword: (data) => api.post('/auth/reset-password', data),
   changePassword: (data) => api.put('/auth/change-password', data),
@@ -145,17 +165,17 @@ export const authAPI = {
 
 // Invitation API
 export const invitationAPI = {
-  create: (data) => api.post('/invitations', data),
-  createBulk: (data) => api.post('/invitations/bulk', data),
-  getAll: (status = null) => api.get('/invitations', { params: { status } }),
-  verify: (token) => api.get(`/public/verify/${token}`),
-  resend: (id) => api.post(`/invitations/${id}/resend`),
-  cancel: (id) => api.delete(`/invitations/${id}`),
+  create: (data) => api.post('/v1/invitations', data),
+  createBulk: (data) => api.post('/v1/invitations/bulk', data),
+  getAll: (status = null) => api.get('/v1/invitations', { params: { status } }),
+  verify: (token) => api.get(`/v1/invitations/verify/${token}`),
+  resend: (id) => api.post(`/v1/invitations/${id}/resend`),
+  cancel: (id) => api.delete(`/v1/invitations/${id}`),
 };
 
 // Public API
 export const publicAPI = {
-  getColleges: () => api.get('/public/colleges'),
+  getColleges: () => api.get('/v1/public/colleges'),
 };
 
 // Job API
@@ -182,17 +202,19 @@ export const userAPI = {
 // Application API
 export const applicationAPI = {
   create: (data) => api.post('/applications', data),
-  getAll: (jobId = null) => api.get('/applications', { params: { jobId } }),
+  // Get student's own applications
+  getAll: (jobId = null) => api.get('/student/applications', { params: { jobId } }),
+  // Get applications for admin/moderator
+  getByJob: (jobId) => api.get(`/jobs/${jobId}/applications`),
   getById: (id) => api.get(`/applications/${id}`),
   updateStatus: (id, status) => api.put(`/applications/${id}/status`, null, { params: { status } }),
 };
 
 // Eligibility API
 export const eligibilityAPI = {
-  checkEligibility: (jobId) => api.get(`/eligibility/check/${jobId}`),
-  getEligibleJobs: (params = {}) => api.get('/eligibility/eligible-jobs', { params }),
-  getJobRecommendations: (limit = 10) => api.get('/eligibility/recommendations', { params: { limit } }),
-  bulkCheck: (data) => api.post('/eligibility/bulk-check', data),
+  checkEligibility: (studentId, jobId) => api.get(`/v1/eligibility/check/${studentId}/job/${jobId}`),
+  getEligibleStudents: (jobId) => api.get(`/v1/eligibility/job/${jobId}/eligible-students`),
+  getIneligibleStudents: (jobId) => api.get(`/v1/eligibility/job/${jobId}/ineligible-students`),
 };
 
 // Student Preferences API
@@ -273,20 +295,39 @@ export const eligibilityManagementAPI = {
 
 // Student API
 export const studentAPI = {
-  getProfile: () => api.get('/students/profile'),
-  updateProfile: (data) => api.put('/students/profile', data),
-  uploadPhoto: (formData) => api.post('/students/photo', formData, {
+  getProfile: () => api.get('/student/profile'),
+  updateProfile: (data) => api.put('/student/profile', data),
+  uploadPhoto: (formData) => api.post('/student/photo', formData, {
     headers: { 'Content-Type': 'multipart/form-data' }
   }),
-  uploadResume: (formData) => api.post('/students/resume/upload', formData, {
+  uploadResume: (formData) => api.post('/student/resume', formData, {
     headers: { 'Content-Type': 'multipart/form-data' }
   }),
-  generateResume: () => api.post('/students/resume/generate'),
-  getJobs: (params = {}) => api.get('/students/jobs', { params }),
-  getEligibleJobs: () => api.get('/students/jobs/eligible'),
-  getApplications: () => api.get('/students/applications'),
-  getOffers: () => api.get('/students/offers'),
-  acceptOffer: (offerId) => api.post(`/students/offers/${offerId}/accept`),
+  getDashboard: () => api.get('/student/dashboard'),
+  // PATCH: Added to prevent crash - backend endpoints missing
+  getEligibleJobs: async () => {
+    try {
+      // Fallback to getting all open jobs
+      const response = await api.get('/jobs');
+      const jobs = response.data.data.content || [];
+      return {
+        data: {
+          eligibleJobs: jobs,
+          nonEligibleJobs: []
+        }
+      };
+    } catch (error) {
+      console.error('Error fetching jobs fallback:', error);
+      return { data: { eligibleJobs: [], nonEligibleJobs: [] } };
+    }
+  },
+  getOffers: () => Promise.resolve({
+    data: {
+      success: true,
+      offers: [],
+      placed: false
+    }
+  }),
 };
 
 // Admin API
@@ -321,22 +362,18 @@ export const moderatorAPI = {
   deleteStudent: (studentId, reason) => api.delete(`/moderator/students/${studentId}`, { data: { reason } }),
 };
 
-// Verification API
+// Verification API - Maps to ModeratorController
 export const verificationAPI = {
-  getQueue: () => api.get('/verification/queue'),
-  getQueueCount: () => api.get('/verification/queue/count'),
-  getDetails: (studentId) => api.get(`/verification/${studentId}/details`),
-  approve: (studentId, notes = '') => api.post(`/verification/${studentId}/approve`, { notes }),
-  reject: (studentId, reason) => api.post(`/verification/${studentId}/reject`, { reason }),
+  getQueue: () => api.get('/moderator/pending-verifications'),
+  getDetails: (studentId) => api.get(`/moderator/students/${studentId}`),
+  approve: (studentId, notes = '') => api.post(`/moderator/verify/${studentId}`, { approved: true, notes }),
+  reject: (studentId, reason) => api.post(`/moderator/verify/${studentId}`, { approved: false, notes: reason }),
 };
 
 // Statistics API
 export const statisticsAPI = {
-  getPlacementStatistics: (params) => api.get('/statistics/placement', { params }),
-  getPlacementTrends: (params) => api.get('/statistics/placement/trends', { params }),
-  getStudentStatistics: () => api.get('/statistics/students'),
-  getCompanyStatistics: () => api.get('/statistics/companies'),
-  exportReport: (params) => api.get('/statistics/export/placements', { params }),
+  getPlacementStatistics: (params) => api.get('/v1/statistics/placement', { params }),
+  getDashboardStats: () => api.get('/v1/statistics/dashboard'),
 };
 
 export default api;

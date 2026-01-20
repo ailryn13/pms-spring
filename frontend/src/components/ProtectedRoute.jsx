@@ -20,7 +20,17 @@ export default function ProtectedRoute({ children, allowedRoles = [] }) {
     return <Navigate to="/" replace />;
   }
 
-  if (allowedRoles.length > 0 && !allowedRoles.includes(user?.role)) {
+  // Normalize role by removing underscores and converting to lowercase
+  // super_admin should have all admin privileges
+  const normalizeRole = (r) => (r || '').toLowerCase().replace(/_/g, '');
+  const userRole = normalizeRole(user?.role);
+
+  // Check if user role is allowed (or if superadmin accessing admin routes)
+  const isAllowed = allowedRoles.length === 0 ||
+    allowedRoles.some(role => normalizeRole(role) === userRole) ||
+    (userRole === 'superadmin' && allowedRoles.some(role => normalizeRole(role) === 'admin'));
+
+  if (!isAllowed) {
     return <Navigate to="/dashboard" replace />;
   }
 

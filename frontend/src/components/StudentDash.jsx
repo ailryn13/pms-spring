@@ -20,7 +20,7 @@ const getInlineViewUrl = (url) => {
   // For any cloudinary PDF, use backend proxy with correct headers
   if (url.includes('cloudinary.com')) {
     // Use backend proxy endpoint with absolute URL
-    const backendUrl = process.env.REACT_APP_API_URL || 'http://localhost:8000';
+    const backendUrl = process.env.REACT_APP_API_URL || 'http://localhost:8080';
     return `${backendUrl}/api/upload/preview-pdf?url=${encodeURIComponent(url)}`;
   }
 
@@ -273,15 +273,17 @@ export default function StudentDash() {
   const fetchProfile = async () => {
     try {
       const response = await studentAPI.getProfile();
-      const student = response.data.student;
+
+      // Handle both Spring Boot flat response and legacy nested response
+      const rawData = response.data.data || response.data;
+      const student = rawData.student || rawData;
+
+      // Detect if this is a flat Spring Boot response (no nested personal/education objects)
+      const isFlat = !student.personal && (student.fullName || student.email);
 
       console.log('=== FETCH PROFILE DEBUG ===');
       console.log('Student data received:', student);
-      console.log('DOB from backend:', student.personal?.dob);
-      console.log('10th schoolName from backend:', student.education?.tenth?.schoolName);
-      console.log('12th schoolName from backend:', student.education?.twelfth?.schoolName);
-      console.log('10th Percentage:', student.education?.tenth?.percentage);
-      console.log('Full Name:', student.personal?.fullName);
+      console.log('Response format:', isFlat ? 'FLAT (Spring Boot)' : 'NESTED (Legacy)');
 
       if (student) {
         // Check locked status from backend
@@ -291,157 +293,241 @@ export default function StudentDash() {
         setVerificationRejectionReason(student.verificationRejectionReason || '');
         setVerificationNotes(student.verificationNotes || '');
 
-        // Populate profile data from nested structure
-        setProfileData({
-          // NEW: Identity Fields
-          rollNumber: student.personal?.rollNumber || '',
-          firstName: student.personal?.firstName || '',
-          lastName: student.personal?.lastName || '',
-          fullName: student.personal?.fullName || student.personal?.name || user?.fullName || '',
+        // Populate profile data - handle both flat and nested structures
+        if (isFlat) {
+          // Spring Boot flat response format
+          setProfileData({
+            // Identity Fields
+            rollNumber: student.rollNumber || '',
+            firstName: student.firstName || '',
+            lastName: student.lastName || '',
+            fullName: student.fullName || user?.fullName || '',
 
-          // Basic Information
-          email: student.personal?.email || user?.email || '',
-          primaryEmail: student.personal?.email || '',
-          secondaryEmail: student.personal?.secondaryEmail || '',
-          primaryPhone: student.personal?.phone || '',
-          secondaryPhone: student.personal?.secondaryPhone || '',
-          dateOfBirth: student.personal?.dob ? student.personal.dob.split('T')[0] : '',
-          gender: student.personal?.gender || '',
-          nationality: student.personal?.nationality || 'Indian',
-          fatherName: student.personal?.fatherName || '',
-          motherName: student.personal?.motherName || '',
-          aadhaarNumber: student.personal?.aadhaar || '',
-          permanentAddress: student.personal?.permanentAddress || '',
-          address: student.personal?.address || '',
-          photoUrl: student.personal?.photoUrl || '',
+            // Basic Information
+            email: student.email || user?.email || '',
+            primaryEmail: student.email || '',
+            secondaryEmail: '',
+            primaryPhone: student.mobileNumber || '',
+            secondaryPhone: '',
+            dateOfBirth: student.dateOfBirth ? student.dateOfBirth.split('T')[0] : '',
+            gender: student.gender || '',
+            nationality: 'Indian',
+            fatherName: '',
+            motherName: '',
+            aadhaarNumber: '',
+            permanentAddress: '',
+            address: '',
+            photoUrl: student.profilePhotoUrl || '',
 
-          // NEW: Academic Fields
-          course: student.personal?.course || '',
-          courseOther: student.personal?.courseOther || '',
-          passedOutYear: student.personal?.passedOutYear || '',
-          careerPath: student.personal?.careerPath || '',
-          disabilityStatus: student.personal?.disabilityStatus || 'none',
+            // Academic Fields
+            course: '',
+            courseOther: '',
+            passedOutYear: '',
+            careerPath: '',
+            disabilityStatus: 'none',
 
-          // NEW: Contact Information
-          communicationEmail: student.personal?.communicationEmail || '',
-          instituteEmail: student.personal?.instituteEmail || '',
-          personalEmail: student.personal?.personalEmail || '',
-          alternateEmail: student.personal?.alternateEmail || '',
-          whatsappNumber: student.personal?.whatsappNumber || '',
-          linkedInUrl: student.personal?.linkedInUrl || '',
+            // Contact Information
+            communicationEmail: '',
+            instituteEmail: '',
+            personalEmail: '',
+            alternateEmail: '',
+            whatsappNumber: '',
+            linkedInUrl: '',
 
-          // NEW: Extended Family Details
-          fatherPhone: student.personal?.fatherPhone || '',
-          fatherOccupation: student.personal?.fatherOccupation || '',
-          motherPhone: student.personal?.motherPhone || '',
-          motherOccupation: student.personal?.motherOccupation || '',
+            // Family Details
+            fatherPhone: '',
+            fatherOccupation: '',
+            motherPhone: '',
+            motherOccupation: '',
 
-          // Passport
-          passportNumber: student.personal?.passportNo || '',
-          passportPlaceOfIssue: '', // Not in new schema, maybe keep empty or map if added
-          passportIssueDate: '',
-          passportExpiryDate: '',
+            // Passport
+            passportNumber: '',
+            passportPlaceOfIssue: '',
+            passportIssueDate: '',
+            passportExpiryDate: '',
 
-          // Academic - 10th
-          tenthInstitution: student.education?.tenth?.schoolName || '',
-          tenthPercentage: student.education?.tenth?.percentage || '',
-          tenthBoard: student.education?.tenth?.board || '',
-          tenthYear: student.education?.tenth?.yearOfPassing || '',
+            // Academic - 10th/12th/Graduation (flat format)
+            tenthInstitution: '',
+            tenthPercentage: student.tenthPercentage || '',
+            tenthBoard: '',
+            tenthYear: '',
 
-          // Academic - 12th
-          twelfthInstitution: student.education?.twelfth?.schoolName || '',
-          twelfthPercentage: student.education?.twelfth?.percentage || '',
-          twelfthBoard: student.education?.twelfth?.board || '',
-          twelfthYear: student.education?.twelfth?.yearOfPassing || '',
+            twelfthInstitution: '',
+            twelfthPercentage: student.twelfthPercentage || '',
+            twelfthBoard: '',
+            twelfthYear: '',
 
-          // Academic - Graduation
-          currentInstitution: student.education?.graduation?.institutionName || '',
-          degree: student.education?.graduation?.degree || '',
-          branch: student.education?.graduation?.branch || '',
-          semester: student.education?.graduation?.currentSemester || '',
-          cgpa: student.education?.graduation?.cgpa || '',
-          backlogs: student.currentBacklogs || '',
+            currentInstitution: '',
+            degree: '',
+            branch: student.branch || '',
+            semester: '',
+            cgpa: student.currentCgpa || '',
+            backlogs: student.activeBacklogs || '',
 
-          // Links
-          github: student.socialLinks?.github || '',
-          linkedin: student.socialLinks?.linkedin || '',
-          portfolio: student.socialLinks?.portfolio || '',
-          resumeLink: student.resume?.resumeUrl || '',
-        });
-
-        console.log('=== PROFILE DATA SET IN STATE ===');
-        console.log('dateOfBirth set to:', student.personal?.dob ? student.personal.dob.split('T')[0] : '');
-        console.log('tenthInstitution set to:', student.education?.tenth?.schoolName || '');
-        console.log('twelfthInstitution set to:', student.education?.twelfth?.schoolName || '');
-
-        // Populate complex arrays
-        if (student.education?.graduation?.semesterResults) {
-          setSemesterWiseGPA(student.education.graduation.semesterResults.map(sem => ({
-            semester: sem.semester,
-            sgpa: sem.sgpa,
-            cgpa: sem.cgpa || '' // Calculate if missing
-          })));
-        }
-
-        // Arrears
-        setCurrentArrears(student.currentArrears || '');
-        setArrearHistory(student.arrearHistory || '');
-
-        // Skills
-        if (student.skills) {
-          const allSkills = [
-            ...(student.skills.technical || []).map(s => ({ name: s.name, category: 'technical', level: s.level, id: Date.now() + Math.random() })),
-            ...(student.skills.soft || []).map(s => ({ name: s, category: 'soft', id: Date.now() + Math.random() })),
-            ...(student.skills.tools || []).map(s => ({ name: s, category: 'tools', id: Date.now() + Math.random() })),
-            ...(student.skills.languages || []).map(s => ({ name: s, category: 'languages', id: Date.now() + Math.random() }))
-          ];
-          setSkills(allSkills);
-        }
-
-        // Internships (Experience)
-        if (student.experience) {
-          setInternships(student.experience.map((exp, idx) => ({
-            company: exp.companyName,
-            role: exp.role,
-            duration: `${exp.startDate ? exp.startDate.split('T')[0] : ''} - ${exp.endDate ? exp.endDate.split('T')[0] : 'Present'}`,
-            description: exp.description,
-            location: exp.location,
-            id: idx
-          })));
-        }
-
-        // Projects
-        if (student.projects) {
-          setProjects(student.projects.map((proj, idx) => ({
-            title: proj.title,
-            techStack: proj.technologies?.join(', ') || '',
-            date: '', // Not in schema
-            link: proj.url,
-            description: proj.description,
-            id: idx
-          })));
-        }
-
-        // Extracurricular (Achievements/Certifications)
-        // Mapping achievements to extracurricular for now
-        if (student.achievements) {
-          setExtracurricular(student.achievements.map((ach, idx) => ({
-            title: ach.title,
-            role: '',
-            duration: ach.date ? ach.date.split('T')[0] : '',
-            description: ach.description,
-            id: idx
-          })));
-        }
-
-        checkProfileCompletion(student); // You might need to update checkProfileCompletion to handle nested object
-
-        if (student.resume?.resumeUrl) {
-          setResumeFile({
-            name: 'Current Resume',
-            url: student.resume.resumeUrl
+            // Links
+            github: '',
+            linkedin: '',
+            portfolio: '',
+            resumeLink: student.resumeUrl || '',
           });
+
+          // Set resume file if available
+          if (student.resumeUrl) {
+            setResumeFile({
+              name: 'Current Resume',
+              url: student.resumeUrl
+            });
+          }
+        } else {
+          // Legacy nested response format
+          setProfileData({
+            // NEW: Identity Fields
+            rollNumber: student.personal?.rollNumber || '',
+            firstName: student.personal?.firstName || '',
+            lastName: student.personal?.lastName || '',
+            fullName: student.personal?.fullName || student.personal?.name || user?.fullName || '',
+
+            // Basic Information
+            email: student.personal?.email || user?.email || '',
+            primaryEmail: student.personal?.email || '',
+            secondaryEmail: student.personal?.secondaryEmail || '',
+            primaryPhone: student.personal?.phone || '',
+            secondaryPhone: student.personal?.secondaryPhone || '',
+            dateOfBirth: student.personal?.dob ? student.personal.dob.split('T')[0] : '',
+            gender: student.personal?.gender || '',
+            nationality: student.personal?.nationality || 'Indian',
+            fatherName: student.personal?.fatherName || '',
+            motherName: student.personal?.motherName || '',
+            aadhaarNumber: student.personal?.aadhaar || '',
+            permanentAddress: student.personal?.permanentAddress || '',
+            address: student.personal?.address || '',
+            photoUrl: student.personal?.photoUrl || '',
+
+            // NEW: Academic Fields
+            course: student.personal?.course || '',
+            courseOther: student.personal?.courseOther || '',
+            passedOutYear: student.personal?.passedOutYear || '',
+            careerPath: student.personal?.careerPath || '',
+            disabilityStatus: student.personal?.disabilityStatus || 'none',
+
+            // NEW: Contact Information
+            communicationEmail: student.personal?.communicationEmail || '',
+            instituteEmail: student.personal?.instituteEmail || '',
+            personalEmail: student.personal?.personalEmail || '',
+            alternateEmail: student.personal?.alternateEmail || '',
+            whatsappNumber: student.personal?.whatsappNumber || '',
+            linkedInUrl: student.personal?.linkedInUrl || '',
+
+            // NEW: Extended Family Details
+            fatherPhone: student.personal?.fatherPhone || '',
+            fatherOccupation: student.personal?.fatherOccupation || '',
+            motherPhone: student.personal?.motherPhone || '',
+            motherOccupation: student.personal?.motherOccupation || '',
+
+            // Passport
+            passportNumber: student.personal?.passportNo || '',
+            passportPlaceOfIssue: '',
+            passportIssueDate: '',
+            passportExpiryDate: '',
+
+            // Academic - 10th
+            tenthInstitution: student.education?.tenth?.schoolName || '',
+            tenthPercentage: student.education?.tenth?.percentage || '',
+            tenthBoard: student.education?.tenth?.board || '',
+            tenthYear: student.education?.tenth?.yearOfPassing || '',
+
+            // Academic - 12th
+            twelfthInstitution: student.education?.twelfth?.schoolName || '',
+            twelfthPercentage: student.education?.twelfth?.percentage || '',
+            twelfthBoard: student.education?.twelfth?.board || '',
+            twelfthYear: student.education?.twelfth?.yearOfPassing || '',
+
+            // Academic - Graduation
+            currentInstitution: student.education?.graduation?.institutionName || '',
+            degree: student.education?.graduation?.degree || '',
+            branch: student.education?.graduation?.branch || '',
+            semester: student.education?.graduation?.currentSemester || '',
+            cgpa: student.education?.graduation?.cgpa || '',
+            backlogs: student.currentBacklogs || '',
+
+            // Links
+            github: student.socialLinks?.github || '',
+            linkedin: student.socialLinks?.linkedin || '',
+            portfolio: student.socialLinks?.portfolio || '',
+            resumeLink: student.resume?.resumeUrl || '',
+          });
+
+          console.log('=== PROFILE DATA SET IN STATE (Legacy) ===');
+
+          // Populate complex arrays (legacy only)
+          if (student.education?.graduation?.semesterResults) {
+            setSemesterWiseGPA(student.education.graduation.semesterResults.map(sem => ({
+              semester: sem.semester,
+              sgpa: sem.sgpa,
+              cgpa: sem.cgpa || ''
+            })));
+          }
+
+          // Arrears
+          setCurrentArrears(student.currentArrears || '');
+          setArrearHistory(student.arrearHistory || '');
+
+          // Skills
+          if (student.skills) {
+            const allSkills = [
+              ...(student.skills.technical || []).map(s => ({ name: s.name, category: 'technical', level: s.level, id: Date.now() + Math.random() })),
+              ...(student.skills.soft || []).map(s => ({ name: s, category: 'soft', id: Date.now() + Math.random() })),
+              ...(student.skills.tools || []).map(s => ({ name: s, category: 'tools', id: Date.now() + Math.random() })),
+              ...(student.skills.languages || []).map(s => ({ name: s, category: 'languages', id: Date.now() + Math.random() }))
+            ];
+            setSkills(allSkills);
+          }
+
+          // Internships (Experience)
+          if (student.experience) {
+            setInternships(student.experience.map((exp, idx) => ({
+              company: exp.companyName,
+              role: exp.role,
+              duration: `${exp.startDate ? exp.startDate.split('T')[0] : ''} - ${exp.endDate ? exp.endDate.split('T')[0] : 'Present'}`,
+              description: exp.description,
+              location: exp.location,
+              id: idx
+            })));
+          }
+
+          // Projects
+          if (student.projects) {
+            setProjects(student.projects.map((proj, idx) => ({
+              title: proj.title,
+              techStack: proj.technologies?.join(', ') || '',
+              date: '',
+              link: proj.url,
+              description: proj.description,
+              id: idx
+            })));
+          }
+
+          // Extracurricular (Achievements/Certifications)
+          if (student.achievements) {
+            setExtracurricular(student.achievements.map((ach, idx) => ({
+              title: ach.title,
+              role: '',
+              duration: ach.date ? ach.date.split('T')[0] : '',
+              description: ach.description,
+              id: idx
+            })));
+          }
+
+          if (student.resume?.resumeUrl) {
+            setResumeFile({
+              name: 'Current Resume',
+              url: student.resume.resumeUrl
+            });
+          }
         }
+
+        // Common: check profile completion regardless of format
+        checkProfileCompletion(student);
       }
     } catch (error) {
       console.error('Error fetching profile:', error);

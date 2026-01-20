@@ -1,12 +1,13 @@
-# Placement Portal
+# CampusConnect - Placement Management System
 
-A full-stack placement management system built with React (frontend) and FastAPI (backend).
+A multi-tenant SaaS placement management system built with React (frontend) and Spring Boot (backend).
 
 ## Prerequisites
 
-- **Node.js** (v14 or higher)
-- **Python** (3.8 or higher)
-- **MongoDB** (running on localhost:27017)
+- **Node.js** (v18 or higher) - for frontend
+- **Java 21** - for backend
+- **Maven 3.9+** - for backend build
+- **PostgreSQL 15+** - for database
 
 ## Setup Instructions
 
@@ -19,26 +20,20 @@ To avoid CSS linting warnings for Tailwind directives:
 3. Install the extension
 4. Reload VS Code window (`Ctrl+Shift+P` → "Developer: Reload Window")
 
-### 2. Backend Setup
+### 2. Backend Setup (Spring Boot)
 
 ```powershell
 # Navigate to backend directory
-cd backend
+cd backend-spring
 
-# Create virtual environment
-py -m venv .venv
+# Run with Maven (development mode with H2 in-memory database)
+mvn spring-boot:run -Dspring-boot.run.profiles=local
 
-# Activate virtual environment
-.\.venv\Scripts\activate
-
-# Install dependencies
-pip install fastapi uvicorn motor pymongo python-dotenv pydantic
-
-# Start the backend server
-python -m uvicorn server:app --reload --host 127.0.0.1 --port 8000
+# OR run with PostgreSQL (requires PostgreSQL running)
+mvn spring-boot:run -Dspring-boot.run.profiles=dev
 ```
 
-The backend API will be available at: http://127.0.0.1:8000
+The backend API will be available at: http://localhost:8081/api
 
 ### 3. Frontend Setup
 
@@ -55,24 +50,43 @@ npm start
 
 The frontend will be available at: http://localhost:3000
 
-### 4. MongoDB Setup
+### 4. Database Setup
 
-Ensure MongoDB is running:
+#### Option 1: H2 In-Memory (Development - Default)
+No setup required! The `local` profile uses H2 in-memory database.
+- Access H2 Console: http://localhost:8081/h2-console
+- JDBC URL: `jdbc:h2:mem:campusconnect`
+- Username: `sa`
+- Password: (leave blank)
+
+#### Option 2: PostgreSQL (Production-like)
 
 ```powershell
-# Start MongoDB service (if installed as service)
-net start MongoDB
+# Using Docker
+docker-compose up -d postgres
 
-# Or run mongod directly
-mongod
+# OR install PostgreSQL and create database
+psql -U postgres
+CREATE DATABASE campusconnect;
 ```
 
-The application expects MongoDB at: `mongodb://localhost:27017/`
+## Getting Started
+
+### Quick Start (All Services)
+
+```powershell
+# Start all services with Docker Compose
+docker-compose --profile full up -d
+
+# OR use the batch files (Windows)
+start-all.bat
+```
 
 ## Default Credentials
 
-- **Username**: `admin`
-- **Password**: `admin`
+**Note**: For security, no default super admin credentials exist in the database.
+- Super Admin must be created manually
+- Refer to [backend-spring/README.md](backend-spring/README.md) for super admin creation instructions
 
 ## Features
 

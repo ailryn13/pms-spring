@@ -1,0 +1,237 @@
+# CampusConnect Spring Boot Backend Configuration
+# Production-grade configuration with PostgreSQL 15+
+
+# ============================================
+# Server Configuration
+# ============================================
+server:
+  port: ${PORT:8080}
+  servlet:
+    context-path: /
+  tomcat:
+    max-threads: 200
+    min-spare-threads: 10
+    connection-timeout: 20000
+  shutdown: graceful
+
+spring:
+  profiles:
+    active: dev
+  application:
+    name: campusconnect-api
+
+  # ============================================
+  # Database Configuration - PostgreSQL 15+
+  # ============================================
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:campusconnect}
+    username: ${DB_USERNAME:postgres}
+    password: ${DB_PASSWORD:postgres}
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      maximum-pool-size: 20
+      minimum-idle: 5
+      idle-timeout: 300000
+      connection-timeout: 20000
+      max-lifetime: 1200000
+      pool-name: CampusConnectHikariPool
+
+  # ============================================
+  # JPA / Hibernate Configuration
+  # ============================================
+  jpa:
+    hibernate:
+      ddl-auto: ${DDL_AUTO:validate}
+    show-sql: ${SHOW_SQL:false}
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+        format_sql: true
+        jdbc:
+          batch_size: 25
+        order_inserts: true
+        order_updates: true
+        generate_statistics: false
+    open-in-view: false
+
+  # ============================================
+  # Jackson JSON Configuration
+  # ============================================
+  jackson:
+    serialization:
+      write-dates-as-timestamps: false
+      fail-on-empty-beans: false
+    deserialization:
+      fail-on-unknown-properties: false
+    default-property-inclusion: non_null
+    time-zone: UTC
+
+  # ============================================
+  # Mail Configuration
+  # ============================================
+  mail:
+    host: ${MAIL_HOST:smtp.gmail.com}
+    port: ${MAIL_PORT:587}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      mail:
+        smtp:
+          auth: true
+          starttls:
+            enable: true
+
+  # ============================================
+  # File Upload Configuration
+  # ============================================
+  servlet:
+    multipart:
+      enabled: true
+      max-file-size: 10MB
+      max-request-size: 20MB
+
+  # ============================================
+  # Cache Configuration
+  # ============================================
+  cache:
+    type: caffeine
+    caffeine:
+      spec: maximumSize=1000,expireAfterWrite=3600s
+
+# ============================================
+# JWT Configuration
+# ============================================
+jwt:
+  secret: ${JWT_SECRET:your-256-bit-secret-key-for-production-change-this-in-env}
+  access-token-expiration-ms: ${JWT_ACCESS_EXPIRATION:3600000}    # 1 hour
+  refresh-token-expiration-ms: ${JWT_REFRESH_EXPIRATION:604800000} # 7 days
+
+# ============================================
+# AWS Configuration
+# ============================================
+aws:
+  access-key-id: ${AWS_ACCESS_KEY_ID:}
+  secret-access-key: ${AWS_SECRET_ACCESS_KEY:}
+  s3:
+    enabled: ${AWS_S3_ENABLED:false}
+    bucket: ${AWS_S3_BUCKET:campusconnect-uploads}
+    region: ${AWS_S3_REGION:ap-south-1}
+
+# ============================================
+# CORS Configuration
+# ============================================
+cors:
+  allowed-origins: ${CORS_ORIGINS:http://localhost:3000,http://localhost:5173}
+
+# ============================================
+# Actuator / Monitoring
+# ============================================
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+      base-path: /actuator
+  endpoint:
+    health:
+      show-details: when-authorized
+      probes:
+        enabled: true
+  metrics:
+    tags:
+      application: ${spring.application.name}
+  prometheus:
+    metrics:
+      export:
+        enabled: true
+
+# ============================================
+# Logging Configuration
+# ============================================
+logging:
+  level:
+    root: INFO
+    com.campusconnect: ${LOG_LEVEL:INFO}
+    org.springframework.security: WARN
+    org.hibernate.SQL: ${SQL_LOG_LEVEL:WARN}
+    org.hibernate.type.descriptor.sql.BasicBinder: WARN
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss} - %msg%n"
+    file: "%d{yyyy-MM-dd HH:mm:ss} [%thread] %-5level %logger{36} - %msg%n"
+  file:
+    name: logs/campusconnect.log
+    max-size: 10MB
+    max-history: 7
+
+# ============================================
+# Springdoc OpenAPI Configuration
+# ============================================
+springdoc:
+  api-docs:
+    enabled: true
+    path: /v3/api-docs
+  swagger-ui:
+    enabled: true
+    path: /swagger-ui.html
+    operations-sorter: method
+    tags-sorter: alpha
+
+---
+# ============================================
+# Development Profile
+# ============================================
+spring:
+  config:
+    activate:
+      on-profile: dev
+  datasource:
+    # H2 file-based database for dev - data persists across restarts
+    # AUTO_SERVER=TRUE allows multiple connections
+    url: jdbc:h2:file:./data/campusconnect;DB_CLOSE_DELAY=-1;MODE=PostgreSQL;AUTO_SERVER=TRUE
+    username: sa
+    password: 
+    driver-class-name: org.h2.Driver
+  h2:
+    console:
+      enabled: true
+      path: /h2-console
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: true
+    defer-datasource-initialization: true
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.H2Dialect
+  sql:
+    init:
+      mode: never  # Using DataInitializer instead
+  # Disable Flyway for dev - using DataInitializer
+  flyway:
+    enabled: false
+
+server:
+  port: 8081
+
+logging:
+  level:
+    com.campusconnect: DEBUG
+    org.hibernate.SQL: DEBUG
+
+---
+# ============================================
+# Production Profile
+# ============================================
+spring:
+  config:
+    activate:
+      on-profile: prod
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    show-sql: false
+
+logging:
+  level:
+    com.campusconnect: INFO
+    org.hibernate.SQL: WARN

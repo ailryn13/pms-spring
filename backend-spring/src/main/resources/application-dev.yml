@@ -1,0 +1,27 @@
+server:
+  port: 8081
+
+management:
+  endpoint:
+    health:
+      show-details: always
+  health:
+    mail:
+      enabled: false
+
+spring:
+  jpa:
+    defer-datasource-initialization: true
+    show-sql: true
+    hibernate:
+      ddl-auto: update
+  # Disable Flyway for dev profile - using DataInitializer instead
+  flyway:
+    enabled: false
+
+logging:
+  level:
+    root: DEBUG
+    com.placement: DEBUG
+    org.springframework.security: DEBUG
+

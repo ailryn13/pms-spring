@@ -1,151 +1,268 @@
-Product Requirements Document (PRD): Placement Management System
-1. Project Overview
-Name: Campus Placement Management System (PMS) Goal: A robust, role-based platform to manage the lifecycle of college placements. It bridges students, department moderators, and central administration to ensure data integrity and efficient job matching. Core Philosophy: "Verified Trust" — Students input data, Moderators verify it against proofs, Admins act on verified data.
+Project Name: CampusConnect (Placement Management System)
+1. Executive Summary
+A multi-tenant SaaS platform designed to streamline campus placements for colleges. It replaces manual Google Forms with a centralized "One-Click Application" system, includes an automated Proctoring Assessment module, and a basic ATS (Applicant Tracking System) for resume filtering.
 
-2. Technical Stack
-Frontend: React.js / Next.js (Tailwind CSS for UI)
+Target Scale: High concurrency (10,000+ simultaneous users during placement drives). Primary Constraint: Must be robust, secure, and support multi-tenancy (data isolation between colleges).
 
-Backend: Node.js (Express) or Python (FastAPI/Django)
+2. Technology Stack & Architecture
+Backend (The Core)
+Language: Java 21
 
-Database: PostgreSQL (Relational Data Logic)
+Framework: Spring Boot 3.x
 
-File Storage: AWS S3 (Resumes, Photos, Certificates)
+Build Tool: Maven/Gradle
 
-PDF Generation: Puppeteer / PDFKit
+Architecture: Layered (Controller -> Service -> Repository)
 
-Authentication: JWT (JSON Web Tokens) with Role-Based Access Control (RBAC)
+Concurrency: Multi-threaded handling for high-load endpoints.
 
-3. Database Schema (The Logic Layer)
-Copilot Prompt: "Generate Prisma schema or SQL CREATE TABLE statements based on these specifications."
+Database (The Source of Truth)
+Database: PostgreSQL 15+
 
-A. Users & Authentication
-users: id (UUID), email, password_hash, role (ENUM: STUDENT, MODERATOR, ADMIN, SUPER_ADMIN), is_active, created_at.
+ORM: Spring Data JPA (Hibernate)
 
-B. Student Module
-student_profiles: user_id (FK), first_name, last_name, reg_no, phone, current_cgpa, department_id (FK), resume_s3_url, photo_s3_url, verification_status (ENUM: PENDING, VERIFIED, REJECTED).
+Tenant Strategy: Column-based isolation. Every table MUST include a college_id column.
 
-academic_records: student_id, semester (1-8), gpa, backlogs, marksheet_s3_url.
+Frontend (User Interface)
+Framework: Next.js (React)
 
-projects: student_id, title, description, tech_stack.
+Styling: Tailwind CSS
 
-C. Administration Module
-departments: id, name (e.g., "Computer Science"), code (e.g., "CSE").
+State Management: React Query / Context API
 
-moderator_assignments: user_id (Mod), department_id.
+HTTP Client: Axios
 
-D. Placement Module
-jobs: id, title, company_name, description, min_cgpa, allowed_dept_ids (Array), status (OPEN/CLOSED).
+Security & Compliance
+Auth: JWT (JSON Web Tokens) with Role-Based Access Control (RBAC).
 
-applications: job_id, student_id, applied_at, status (APPLIED, SHORTLISTED, REJECTED, PLACED).
+Proctoring: Browser Event Listeners (Page Visibility API, Clipboard Events) + Server-side timestamp validation.
 
-4. Application Logic & User Flows
-Flow 1: The "Robust" Verification Cycle
-Trigger: Student updates current_cgpa or uploads a new marksheet.
+3. User Roles & Hierarchy
+Student:
 
-System Action:
+Creates profile (Marks, Skills).
 
-Update student_profiles.verification_status to 'PENDING'.
+Applies to drives ("One Click").
 
-Add student to the VerificationQueue for their specific Department Moderator.
+Takes assessments.
 
-Moderator Action: View "Split Screen" (Data vs. S3 Image). Click Approve or Reject.
+Access Level: Read/Write Own Data Only.
 
-Constraint: Students with status 'PENDING' or 'REJECTED' cannot apply for jobs.
+Moderator (Department Coordinator / Class Rep):
 
-Flow 2: Dynamic Resume Generation
-Trigger: Student clicks "Generate Resume".
+Role: The bridge between Students and Admin.
 
-Logic:
+Responsibilities: Verifies student data (e.g., checks if 10th/12th marks proofs are valid), approves student profiles for eligibility, unlocks blocked accounts.
 
-Backend fetches verified data from student_profiles, academic_records, and projects.
+Access Level: Read/Write Students in their assigned Dept; No access to create Job Drives.
 
-Injects data into an HTML template (e.g., templates/resume_v1.html).
+Placement Officer (Admin):
 
-Puppeteer renders HTML to PDF buffer.
+Creates Job Drives & Criteria.
 
-Buffer is uploaded to S3 (s3://.../resumes/{id}_{timestamp}.pdf).
+Manages Test Banks.
 
-S3 URL is saved to DB and returned to Frontend.
+Views Analytics & Final Shortlists.
 
-Flow 3: Secure S3 Uploads (Presigned URLs)
-Frontend: Requests upload URL for a file (e.g., profile.jpg).
+Access Level: Full Read/Write for their specific College.
 
-Backend:
+Super Admin (SaaS Owner):
 
-Validates session.
+Onboards new colleges (Tenants).
 
-Generates AWS S3 Presigned PUT URL (valid for 5 mins).
+Access Level: Global System Config.
 
-Frontend: Uploads file directly to S3 using the URL.
+4. Feature Specifications
+Module A: The Placement Engine (Core)
+Student Profile:
 
-Frontend: Sends the S3 Key (file path) to Backend to save in DB.
+Standardized inputs for Academic History (10th, 12th, UG CGPA), Skills, and Contact Info.
 
-5. UI/UX Design Specifications
-A. Moderator Dashboard ("The Command Center")
-Layout: Sidebar Navigation + Main Content Area.
+Validation: Strict type checks (Double for marks, String for phone).
 
-Key View: "Verification Queue" Table.
+Profile Verification (Moderator Workflow):
 
-Columns: Name, Reg No, Type (Resume/Marks), Date.
+Student submits profile -> Status: PENDING_VERIFICATION.
 
-Action: Clicking a row opens the Split-View Modal.
+Moderator reviews -> Status: VERIFIED.
 
-Split-View Modal:
+Note: Students cannot apply to drives until Status is VERIFIED.
 
-Left: Form inputs (Editable by Mod if minor correction needed).
+One-Click Apply:
 
-Right: PDF/Image Viewer (Source: S3 URL).
+Logic: When a student clicks "Apply", the Backend Service checks Student.cgpa >= Job.criteria.
 
-B. Student Dashboard
-Profile Card: Shows Photo, Name, and huge "Verification Status" badge (Green/Yellow/Red).
+Success: Application saved.
 
-Resume Builder: "Add Block" interface (Add Project, Add Skill).
+Failure: Return error "Eligibility criteria not met."
 
-Job Feed: List of cards.
+Module B: Assessment & Proctoring (Mock Tests)
+Test Environment:
 
-Logic: Only show jobs where student.cgpa >= job.min_cgpa AND student.dept IN job.allowed_depts.
+Timed assessments (Server-side timer enforcement).
 
-C. Admin Dashboard
-Job Creator: Multi-step form.
+Anti-Cheat Measures:
 
-Step 1: Company Details.
+Tab Switch Detection: Frontend listens to visibilitychange. On event, send alert to Backend.
 
-Step 2: Eligibility Criteria (Dynamic Filters).
+Clipboard Lock: Disable Copy/Paste/Right-Click via CSS/JS.
 
-Analytics Widget: Bar chart "Placements by Dept".
+Disqualification: If tab_switch_count >= 3, auto-submit and flag test.
 
-6. API Endpoints Structure (REST)
-Auth
-POST /api/auth/login
+Module C: ATS Lite (Resume Parser)
+Upload: Students upload PDF resumes (Stored in AWS S3/Local Storage).
 
-POST /api/auth/register (Student only)
+Scanning: Backend converts PDF to text and checks for presence of keywords defined in the Job Description.
 
-Student
-GET /api/student/profile
+5. Data Schema (Entity Definitions)
+Note to Copilot: Use these field definitions to generate Java JPA Entities.
 
-PUT /api/student/profile (Triggers pending status)
+Entity: Student
+id (Long, PK)
 
-POST /api/student/upload-url (S3 Presigned)
+full_name (String)
 
-POST /api/student/resume/generate
+email (String, Unique)
 
-GET /api/student/jobs (Filtered)
+mobile_number (String, 10 digits)
 
-Moderator
-GET /api/mod/queue (Pending verifications)
+tenth_percentage (Double)
 
-POST /api/mod/verify/{studentId} (Approve/Reject)
+twelfth_percentage (Double)
 
-Admin
-POST /api/admin/jobs
+current_cgpa (Double)
 
-GET /api/admin/analytics
+active_backlogs (Integer)
 
-7. Next Steps for Development (Prompting Copilot)
-To get started, you can open your IDE and type these comments to trigger Copilot:
+history_backlogs (Integer)
 
-For Database: "// Create a PostgreSQL schema for a placement system with users, students, and job posts."
+is_verified (Boolean, Default False) - New field for Moderator
 
-For S3: "// Write a Node.js function to generate an AWS S3 presigned PUT url for file uploads."
+college_id (String, Tenant Key)
 
-For Resume: "// Create a function using Puppeteer to take a JSON object of student data and render it into a PDF."
+Entity: JobDrive
+id (Long, PK)
+
+company_name (String)
+
+job_description (Text)
+
+criteria_10th (Double)
+
+criteria_12th (Double)
+
+criteria_cgpa (Double)
+
+eligible_branches (List<String>)
+
+college_id (String)
+
+Entity: Application
+id (Long, PK)
+
+student (ManyToOne)
+
+job_drive (ManyToOne)
+
+applied_at (Timestamp)
+
+status (Enum: APPLIED, SHORTLISTED, REJECTED)
+
+ats_score (Integer)
+
+Entity: TestAttempt (Proctoring Logs)
+id (Long, PK)
+
+student (ManyToOne)
+
+test_id (Long)
+
+start_time (LocalDateTime)
+
+end_time (LocalDateTime)
+
+tab_switch_count (Integer, Default 0)
+
+is_disqualified (Boolean)
+
+6. API Requirements (Endpoints)
+POST /api/auth/register - Student registration with profile data.
+
+POST /api/moderator/verify/{studentId} - New Endpoint: Moderator approves a student profile.
+
+POST /api/jobs/{id}/apply - The "One Click" endpoint. Contains logic to validate eligibility AND verification status.
+
+POST /api/test/warning - Receives tab-switch alerts from frontend.
+
+GET /api/student/dashboard - Fetches eligible jobs based on student profile.
+
+Senior Mentor Note:
+I added the is_verified boolean to the Student entity and a specific API endpoint (/api/moderator/verify). This is crucial. Now, your code logic for "One Click Apply" should look like this:
+
+Java
+
+if (!student.isVerified()) {
+    throw new RuntimeException("Profile not verified by Moderator yet.");
+}
+// ... then check CGPA
+This prevents students from faking their marks to bypass the filters. You are ready to build.
+
+## 7. Extended Features (Implemented Beyond Core PRD)
+
+### 7.1 Company Management
+- Pre-register companies with details (website, industry, size)
+- Company approval workflow (PENDING → APPROVED)
+- Link companies to job drives
+
+### 7.2 Announcements System
+- Role-targeted announcements (ALL, STUDENTS, MODERATORS)
+- Priority levels (LOW, MEDIUM, HIGH, URGENT)
+- Pinned announcements
+
+### 7.3 Events & Calendar
+- Placement events with date/time/location
+- Event types: PLACEMENT_DRIVE, WORKSHOP, WEBINAR, etc.
+
+### 7.4 Audit Logging
+- Track all sensitive operations
+- Store actor, action, entity, timestamp
+- IP address logging
+
+### 7.5 Bulk Operations
+- Excel import for student invitations
+- Batch verification by moderators
+
+### 7.6 Statistics & Analytics
+- Placement rates by department
+- Company-wise hiring trends
+- Student application funnel
+
+## 8. API Endpoints (Complete List)
+
+### Authentication
+- POST /api/auth/register
+- POST /api/auth/login
+- POST /api/auth/refresh
+
+### Student APIs
+- GET /api/student/dashboard
+- GET /api/student/profile
+- PUT /api/student/profile
+- POST /api/student/resume/upload
+- GET /api/student/applications
+
+### Moderator APIs
+- GET /api/moderator/pending-verifications
+- POST /api/moderator/verify/{studentId}
+- POST /api/moderator/reject/{studentId}
+
+### Admin APIs
+- CRUD /api/admin/jobs
+- CRUD /api/admin/companies
+- CRUD /api/admin/announcements
+- GET /api/admin/statistics
+
+### Proctoring APIs
+- POST /api/test/start/{testId}
+- POST /api/test/warning
+- POST /api/test/submit/{attemptId}

@@ -113,7 +113,7 @@ export default function RoleLogin() {
       }
 
       const loginData = {
-        username: formData.username,
+        email: formData.username, // Backend expects 'email' field
         password: formData.password,
         collegeId: selectedCollege || undefined,
         captchaId: captcha.captchaId,
@@ -123,17 +123,45 @@ export default function RoleLogin() {
       const response = await authAPI.login(loginData);
 
       const resData = response.data.data || response.data;
-      const userInfo = resData.user;
-      const tokenInfo = resData.token;
 
-      if (!userInfo || !tokenInfo) {
+      // Determine if response is flat (Spring) or nested (Node/Legacy)
+      // Spring AuthResponse: { accessToken, refreshToken, userId, email, role ... }
+      // Legacy: { user: {...}, token: {...} }
+
+      let userInfo = resData.user || null;
+      let tokenInfo = resData.token || null;
+      let accessToken = null;
+      let refreshToken = null;
+
+      if (!userInfo && resData.accessToken) {
+        // Handle Flat Spring Response
+        accessToken = resData.accessToken;
+        refreshToken = resData.refreshToken;
+
+        userInfo = {
+          id: resData.userId,
+          username: resData.email, // Spring usually uses email as username
+          email: resData.email,
+          fullName: resData.fullName,
+          role: resData.role,
+          status: 'active', // Default
+          collegeId: resData.collegeId
+        };
+      } else if (tokenInfo) {
+        // Handle Legacy Response
+        accessToken = tokenInfo.accessToken || tokenInfo;
+        refreshToken = tokenInfo.refreshToken;
+      }
+
+      if (!userInfo || !accessToken) {
         throw new Error('Invalid login response from server');
       }
 
-      // Validate role matches (case-insensitive)
-      // Allow superadmin to login through admin page
-      const userRole = (userInfo.role || '').toLowerCase();
-      const expectedRole = (role || '').toLowerCase();
+      // Validate role matches (case-insensitive, normalize underscores)
+      // Backend uses SUPER_ADMIN, frontend uses superadmin
+      const normalizeRole = (r) => (r || '').toLowerCase().replace(/_/g, '');
+      const userRole = normalizeRole(userInfo.role);
+      const expectedRole = normalizeRole(role);
 
       if (userRole !== expectedRole && !(userRole === 'superadmin' && expectedRole === 'admin')) {
         setError(`Incorrect username or password`);
@@ -144,18 +172,18 @@ export default function RoleLogin() {
 
       const userData = {
         id: userInfo.id || userInfo._id,
-        username: userInfo.username,
+        username: userInfo.username || userInfo.email,
         email: userInfo.email,
         fullName: userInfo.fullName,
-        role: userInfo.role,
+        role: (userInfo.role || '').toLowerCase(),
         status: userInfo.status,
         department: userInfo.department || null,
-        collegeId: userInfo.college?.id || userInfo.college?._id || userInfo.collegeId || null,
+        collegeId: userInfo.collegeId || userInfo.college?.id || null,
         collegeName: userInfo.college?.name || '',
         collegeCode: userInfo.college?.code || '',
       };
 
-      login(userData, tokenInfo);
+      login(userData, accessToken, refreshToken);
 
       // Navigate to dashboard (single port application)
       navigate('/dashboard');
@@ -215,7 +243,7 @@ export default function RoleLogin() {
                     {colleges.length === 0 ? 'Loading colleges...' : 'Select your college...'}
                   </option>
                   {colleges.length > 0 && colleges.map((college) => (
-                    <option key={college._id || college.id} value={college._id || college.id}>
+                    <option key={college._id || college.id} value={college.code}>
                       {college.name} {college.code ? `(${college.code})` : ''}
                     </option>
                   ))}
