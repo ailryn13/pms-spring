@@ -19,7 +19,7 @@ const SplitViewModal = ({ student, onClose, onSuccess }) => {
 
         try {
             setIsApproving(true);
-            const response = await verificationAPI.approve(student._id, 'Approved by moderator');
+            const response = await verificationAPI.approve(student.id, 'Approved by moderator');
 
             if (response.data.success) {
                 alert('Student verification approved successfully!');
@@ -47,7 +47,7 @@ const SplitViewModal = ({ student, onClose, onSuccess }) => {
 
         try {
             setIsRejecting(true);
-            const response = await verificationAPI.reject(student._id, rejectionReason.trim());
+            const response = await verificationAPI.reject(student.id, rejectionReason.trim());
 
             if (response.data.success) {
                 alert('Student verification rejected');
@@ -146,17 +146,17 @@ const SplitViewModal = ({ student, onClose, onSuccess }) => {
                             <CardContent className="space-y-4">
                                 <div>
                                     <Label className="text-sm font-medium text-gray-500">Full Name</Label>
-                                    <p className="text-lg font-semibold">{student.personal?.name || 'N/A'}</p>
+                                    <p className="text-lg font-semibold">{student.fullName || 'N/A'}</p>
                                 </div>
 
                                 <div>
                                     <Label className="text-sm font-medium text-gray-500">Email</Label>
-                                    <p>{student.personal?.email || 'N/A'}</p>
+                                    <p>{student.email || 'N/A'}</p>
                                 </div>
 
                                 <div>
                                     <Label className="text-sm font-medium text-gray-500">Phone</Label>
-                                    <p>{student.personal?.phone || 'N/A'}</p>
+                                    <p>{student.mobileNumber || student.phone || 'N/A'}</p>
                                 </div>
 
                                 <div className="grid grid-cols-2 gap-4">
@@ -172,7 +172,7 @@ const SplitViewModal = ({ student, onClose, onSuccess }) => {
 
                                 <div>
                                     <Label className="text-sm font-medium text-gray-500">Department</Label>
-                                    <p>{student.personal?.branch || 'N/A'}</p>
+                                    <p>{student.branch || student.department || 'N/A'}</p>
                                 </div>
 
                                 <div>

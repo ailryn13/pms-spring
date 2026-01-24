@@ -22,8 +22,10 @@ const VerificationQueue = () => {
             setLoading(true);
             const response = await verificationAPI.getQueue();
             if (response.data.success) {
-                setQueue(response.data.data || []);
-                setQueueCount(response.data.count || 0);
+                // Handle PagedResponse structure
+                const pagedData = response.data.data;
+                setQueue(pagedData?.content || []);
+                setQueueCount(pagedData?.totalElements || 0);
             }
         } catch (error) {
             console.error('Error fetching verification queue:', error);
@@ -46,7 +48,7 @@ const VerificationQueue = () => {
 
     const handleReviewClick = async (student) => {
         try {
-            const response = await verificationAPI.getDetails(student.studentId);
+            const response = await verificationAPI.getDetails(student.id);
             if (response.data.success) {
                 setSelectedStudent(response.data.data);
                 setShowModal(true);
@@ -141,7 +143,7 @@ const VerificationQueue = () => {
                                 </thead>
                                 <tbody className="bg-white divide-y divide-gray-200">
                                     {queue.map((student) => (
-                                        <tr key={student.studentId} className="hover:bg-gray-50">
+                                        <tr key={student.id} className="hover:bg-gray-50">
                                             <td className="px-6 py-4 whitespace-nowrap">
                                                 <div className="text-sm font-medium text-gray-900">
                                                     {student.fullName}
@@ -169,7 +171,7 @@ const VerificationQueue = () => {
                                             </td>
                                             <td className="px-6 py-4 whitespace-nowrap">
                                                 <div className="text-sm text-gray-500">
-                                                    {formatDate(student.lastVerificationRequest)}
+                                                    {formatDate(student.createdAt)}
                                                 </div>
                                             </td>
                                             <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">

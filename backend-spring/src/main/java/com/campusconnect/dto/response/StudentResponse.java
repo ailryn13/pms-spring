@@ -13,7 +13,7 @@ import java.time.LocalDateTime;
 @Data
 @Builder
 public class StudentResponse {
-    
+
     private Long id;
     private String fullName;
     private String email;
@@ -24,6 +24,7 @@ public class StudentResponse {
     private Integer activeBacklogs;
     private Integer historyBacklogs;
     private String branch;
+    private String department; // Alias for branch to support frontend filtering
     private String resumeUrl;
     private String profilePhotoUrl;
     private Boolean isVerified;
@@ -32,7 +33,7 @@ public class StudentResponse {
     private Boolean isPlaced;
     private String collegeId;
     private LocalDateTime createdAt;
-    
+
     /**
      * Create a StudentResponse from a Student entity.
      */
@@ -51,10 +52,12 @@ public class StudentResponse {
                 .activeBacklogs(student.getActiveBacklogs())
                 .historyBacklogs(student.getHistoryBacklogs())
                 .branch(student.getBranch())
+                .department(student.getBranch())
                 .resumeUrl(student.getResumeUrl())
                 .profilePhotoUrl(student.getProfilePhotoUrl())
                 .isVerified(student.getIsVerified())
-                .verificationStatus(student.getVerificationStatus() != null ? student.getVerificationStatus().name() : null)
+                .verificationStatus(
+                        student.getVerificationStatus() != null ? student.getVerificationStatus().name() : null)
                 .verificationNotes(student.getVerificationNotes())
                 .isPlaced(student.getIsPlaced())
                 .collegeId(student.getCollegeId())
